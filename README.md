@@ -3,21 +3,25 @@
 写真や3Dレンダーを、白黒漫画の背景原稿（線画＋網点トーン＋ベタ）に変換する、
 ローカルで動く小さな道具です。画像は外部に送信されません。
 
-Convert photos and 3D renders into black-and-white manga background line art
-with halftone screentone, locally in Python. Keywords: manga, screentone,
-halftone, line art, background, doujin, comic.
-
 向いている対象は、街路・建築・小物・3Dレンダーの背景です。
 細部が密集した室内（本棚など）と顔のアップは不得意です。
 変換結果は背景の下絵として使う想定で、そのまま完成原稿になる保証はありません。
 
 ![変換前後](cover-lite.png)
 
-## 無料Lite版の制限
+## 無料でできること
 
-- standardプリセットのみ、等倍出力、1枚ずつ
+- standardプリセット、等倍出力、1枚ずつの変換（`manga_convert_lite.py`）
 - 出力は合成＋線画PNG（二値、600dpi情報付き）
-- フォルダ一括・プリセット全種・2倍出力・層分離PSDは有料版（980円予定、未発売）の機能です
+- 同梱の `manga_convert.py` には、フォルダ一括・倍率指定・層分離PSDの処理も含まれます。
+  CLIを使える人は、そのまま試せます。
+
+## 有料版について
+
+有料版（980円上限の目安、未発売）は、機能を囲い込むものではありません。
+出す場合は、CLIを使わない人向けの導入のしやすさ、固定トーンの品質、
+日本語手引き、Windowsでの実動作確認といった「手間と品質の差」で判断できる形にします。
+その差が実証できなければ、本編制作は止めます（14日判定: 2027-01-09以降）。
 
 ## 使い方
 
@@ -32,11 +36,6 @@ Windowsでは、Pythonインストール時に「Add python.exe to PATH」にチ
 `py -m pip install pillow numpy` を一度実行したあと、
 画像ファイルを `convert_lite.bat` にドラッグ＆ドロップしてください。
 結果は `manga_out` フォルダに出ます。
-
-## 見本
-
-`samples/` に、パブリックドメイン写真の変換前後を同梱しています。
-入手元とライセンスは `SAMPLE_LICENSES.md` を参照してください。
 
 ## 利用条件
 
