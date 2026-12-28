@@ -47,8 +47,8 @@ PRESETS: dict[str, Preset] = {
     "standard": Preset(
         name="standard",
         bands=[(0.82, 0.0), (0.68, 10.0), (0.54, 24.0), (0.44, 42.0)],
-        beta_below=0.14, line_threshold=0.07, line_width=0, lpi=60.0,
-        gamma=1.25, min_line_area=64,
+        beta_below=0.11, line_threshold=0.05, line_width=0, lpi=60.0,
+        gamma=1.25, min_line_area=32,
     ),
     # 淡い: 少女漫画・日常シーン向け。ベタ少なめ、網点細かめ
     "light": Preset(
@@ -117,8 +117,35 @@ def extract_lines(lum: np.ndarray, preset: Preset) -> np.ndarray:
     gy, gx = np.gradient(g1)
     grad = np.hypot(gx, gy)
 
-    lines = (xdog < -preset.line_threshold * 0.35) | \
-            (grad > preset.line_threshold)
+    # 適応しきい値: 輪郭が密集する場所ほど感度を下げる。
+    # 密集室内で線同士が潰れて黒面になるのを防ぐ。
+    # 密度は縮小→拡大の平滑化で求める（固定規則なのでコマ間でも揃う）。
+    h, w = lum.shape
+    dens_img = Image.fromarray(
+        ((grad > preset.line_threshold) * 255).astype(np.uint8))
+    dens = np.asarray(
+        dens_img.resize((max(w // 16, 1), max(h // 16, 1)),
+                        Image.BILINEAR).resize((w, h), Image.BILINEAR),
+        dtype=np.float32) / 255.0
+    thresh = preset.line_threshold * (1.0 + 0.8 * dens)
+
+    lines = (xdog < -thresh * 0.35) | (grad > thresh)
+
+    # 細線化: 勾配方向の極大だけを残し、太い線の芯だけにする
+    horiz = np.abs(gx) >= np.abs(gy)
+    keep_h = np.ones_like(lines)
+    keep_h[:, 1:-1] = (grad[:, 1:-1] >= grad[:, :-2]) & \
+                      (grad[:, 1:-1] >= grad[:, 2:])
+    keep_v = np.ones_like(lines)
+    keep_v[1:-1, :] = (grad[1:-1, :] >= grad[:-2, :]) & \
+                      (grad[1:-1, :] >= grad[2:, :])
+    lines &= np.where(horiz, keep_h, keep_v)
+
+    # 強い輪郭（しきい値の2倍超）は、後で疎な場所だけ太くする。
+    # v2は細線化で線が弱くなりすぎた（街路の線面積率1.9%）ため、
+    # 車・建物の主輪郭に主張を戻す。密集部で太くすると潰れるので
+    # 局所密度が低い場所に限る（2026-12-29 第2ラウンド）。
+    strong = lines & (grad > thresh * 2.0)
 
     # 小さい塊（質感ノイズ）を除去
     labeled, n = label_components(lines)
@@ -127,6 +154,8 @@ def extract_lines(lum: np.ndarray, preset: Preset) -> np.ndarray:
         keep = sizes >= preset.min_line_area
         keep[0] = False
         lines = keep[labeled]
+        strong &= lines
+    lines |= dilate(strong) & (dens < 0.35)
 
     for _ in range(preset.line_width):
         lines = dilate(lines)
@@ -248,8 +277,26 @@ def tone_layers(lum: np.ndarray, preset: Preset,
     if bands:
         darkest_floor, darkest_density = bands[-1]
         mask = (flat < darkest_floor) & (flat >= preset.beta_below)
-        coverage[mask] = max(darkest_density, 55.0) / 100.0 \
+        coverage[mask] = max(darkest_density, 45.0) / 100.0 \
             if darkest_density > 0 else 0.0
+
+    # 空・壁など平坦で明るい面のトーン抑制:
+    # 局所の明暗差が小さい明部は、階調上トーン帯でも白く抜く。
+    # 固定規則なので画像ごとの正規化にはならず、コマ間の濃さは揃う。
+    h0, w0 = flat.shape
+    small = Image.fromarray((flat * 255).astype(np.uint8)).resize(
+        (max(w0 // 8, 1), max(h0 // 8, 1)), Image.BILINEAR)
+    local_mean = np.asarray(small.resize((w0, h0), Image.BILINEAR),
+                            dtype=np.float32) / 255.0
+    local_var = np.asarray(
+        Image.fromarray(
+            (((flat - local_mean) ** 2) * 255).astype(np.uint8)).resize(
+            (max(w0 // 8, 1), max(h0 // 8, 1)), Image.BILINEAR).resize(
+            (w0, h0), Image.BILINEAR), dtype=np.float32) / 255.0
+    flat_area = local_var < 0.0012
+    coverage[flat_area & (flat > 0.72)] = 0.0
+    cap = flat_area & (flat > 0.60)
+    coverage[cap] = np.minimum(coverage[cap], 0.10)
 
     beta = flat < preset.beta_below
     # 階調マップのまだら（ノイズで境界を跨いだ点）をメディアンで均す。
