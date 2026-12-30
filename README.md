@@ -46,3 +46,7 @@ Windowsでは、Pythonインストール時に「Add python.exe to PATH」にチ
 ## 配布
 
 無料Lite版はBOOTHでも配布しています: https://small-server-ops.booth.pm/items/9519385
+
+## 関連ツール
+
+- 同人誌 入稿前チェックツール 無料Lite版: PNG原稿フォルダを全ページ一括で検査し、寸法・解像度・色混入・欠番などを一覧化します。https://small-server-ops.booth.pm/items/9572818
